@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>HIIT Timer</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#e74c3c">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f0f0f;
+      color: #fff;
+      min-height: 100vh;
+      padding: 16px;
+      padding-bottom: 80px;
+    }
+    h1 { text-align: center; margin-bottom: 20px; font-size: 28px; color: #e74c3c; }
+    .sessions { margin-bottom: 20px; }
+    .session-card {
+      background: #1a1a1a;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 1px solid #333;
+    }
+    .session-info h3 { font-size: 18px; margin-bottom: 4px; }
+    .session-info p { color: #aaa; font-size: 14px; }
+    button {
+      background: #e74c3c;
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      min-width: 80px;
+    }
+    button:active { transform: scale(0.98); }
+    button.secondary { background: #333; }
+    button.danger { background: #c0392b; }
+    .new-btn {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 32px);
+      max-width: 400px;
+      height: 56px;
+      font-size: 18px;
+      box-shadow: 0 4px 12px rgba(231, 76, 60, 0.4);
+    }
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.8);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal.active { display: flex; }
+    .modal-content {
+      background: #1a1a1a;
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%;
+      max-width: 400px;
+    }
+    .modal h2 { margin-bottom: 20px; text-align: center; }
+    label { display: block; margin: 12px 0 4px; color: #ccc; }
+    input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #0f0f0f;
+      color: white;
+      font-size: 16px;
+    }
+    .timer-screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #0f0f0f;
+      z-index: 200;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+    }
+    .timer-screen.active { display: flex; }
+    .phase {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+    .phase.prep { color: #f39c12; }
+    .phase.work { color: #2ecc71; }
+    .phase.rest { color: #3498db; }
+    .phase.done { color: #e74c3c; }
+    .time {
+      font-size: 96px;
+      font-weight: 700;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      margin: 10px 0;
+    }
+    .stations {
+      font-size: 22px;
+      color: #aaa;
+      margin-bottom: 30px;
+    }
+    .controls { display: flex; gap: 12px; margin-top: 20px; }
+    .controls button { min-width: 120px; height: 50px; }
+    .progress {
+      width: 100%;
+      max-width: 300px;
+      height: 8px;
+      background: #333;
+      border-radius: 4px;
+      margin: 20px 0;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      background: #e74c3c;
+      width: 0%;
+      transition: width 0.1s linear;
+    }
+  </style>
+</head>
+<body>
+  <h1>🔥 HIIT Timer</h1>
+  <div id="sessions" class="sessions"></div>
+  <button class="new-btn" onclick="openNewModal()">+ New Session</button>
+
+  <div id="modal" class="modal">
+    <div class="modal-content">
+      <h2>New Training Session</h2>
+      <label>Name</label>
+      <input type="text" id="name" placeholder="e.g. Morning HIIT">
+      <label>Number of Stations</label>
+      <input type="number" id="stations" min="1" max="50" value="8">
+      <label>Station Time (seconds)</label>
+      <input type="number" id="work" min="5" max="300" value="40">
+      <label>Rest Time (seconds)</label>
+      <input type="number" id="rest" min="0" max="180" value="20">
+      <div style="display:flex; gap:10px; margin-top:20px;">
+        <button onclick="saveSession()" style="flex:1">Save</button>
+        <button class="secondary" onclick="closeModal()" style="flex:1">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="timer" class="timer-screen">
+    <div id="phase" class="phase">Get Ready</div>
+    <div id="time" class="time">10</div>
+    <div id="stations-left" class="stations">Station 1 of 8</div>
+    <div class="progress"><div id="progress-bar" class="progress-bar"></div></div>
+    <div class="controls">
+      <button id="stop-btn" class="danger" onclick="stopTimer()">Stop</button>
+    </div>
+  </div>
+
+  <script>
+    let sessions = JSON.parse(localStorage.getItem('hiitSessions') || '[]');
+    let timerInterval = null;
+    let audioCtx = null;
+    let currentSession = null;
+    let state = { phase: 'idle', timeLeft: 0, station: 0, total: 0, work: 0, rest: 0 };
+
+    function renderSessions() {
+      const container = document.getElementById('sessions');
+      if (sessions.length === 0) {
+        container.innerHTML = '<p style="text-align:center;color:#666;margin:40px 0;">No sessions yet. Create one!</p>';
+        return;
+      }
+      container.innerHTML = sessions.map(s => `
+        <div class="session-card">
+          <div class="session-info">
+            <h3>${escapeHtml(s.name)}</h3>
+            <p>${s.stations} stations • ${s.work}s work • ${s.rest}s rest</p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button onclick="startSession('${s.id}')">Start</button>
+            <button class="danger" onclick="deleteSession('${s.id}')">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function openNewModal() {
+      document.getElementById('modal').classList.add('active');
+      document.getElementById('name').value = '';
+      document.getElementById('stations').value = 8;
+      document.getElementById('work').value = 40;
+      document.getElementById('rest').value = 20;
+    }
+
+    function closeModal() {
+      document.getElementById('modal').classList.remove('active');
+    }
+
+    function saveSession() {
+      const name = document.getElementById('name').value.trim();
+      const stations = parseInt(document.getElementById('stations').value);
+      const work = parseInt(document.getElementById('work').value);
+      const rest = parseInt(document.getElementById('rest').value);
+      if (!name || stations < 1 || work < 1) {
+        alert('Please fill in a name and valid times.');
+        return;
+      }
+      sessions.push({ id: Date.now().toString(), name, stations, work, rest });
+      localStorage.setItem('hiitSessions', JSON.stringify(sessions));
+      renderSessions();
+      closeModal();
+    }
+
+    function deleteSession(id) {
+      if (confirm('Delete this session?')) {
+        sessions = sessions.filter(s => s.id !== id);
+        localStorage.setItem('hiitSessions', JSON.stringify(sessions));
+        renderSessions();
+      }
+    }
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playBeep(frequency = 880, duration = 0.15) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = frequency;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function playThreeBeeps() {
+      playBeep(880, 0.12);
+      setTimeout(() => playBeep(880, 0.12), 180);
+      setTimeout(() => playBeep(880, 0.12), 360);
+    }
+
+    function startSession(id) {
+      const session = sessions.find(s => s.id === id);
+      if (!session) return;
+      currentSession = session;
+      initAudio();
+      document.getElementById('timer').classList.add('active');
+      state = {
+        phase: 'prep',
+        timeLeft: 10,
+        station: 0,
+        total: session.stations,
+        work: session.work,
+        rest: session.rest
+      };
+      updateDisplay();
+      startCountdown();
+    }
+
+    function updateDisplay() {
+      const phaseEl = document.getElementById('phase');
+      const timeEl = document.getElementById('time');
+      const stationsEl = document.getElementById('stations-left');
+      const bar = document.getElementById('progress-bar');
+
+      phaseEl.className = 'phase ' + state.phase;
+      if (state.phase === 'prep') phaseEl.textContent = 'Get Ready';
+      else if (state.phase === 'work') phaseEl.textContent = 'WORK';
+      else if (state.phase === 'rest') phaseEl.textContent = 'REST';
+      else if (state.phase === 'done') phaseEl.textContent = 'Done!';
+
+      const mins = Math.floor(state.timeLeft / 60);
+      const secs = state.timeLeft % 60;
+      timeEl.textContent = state.timeLeft >= 60 ? `${mins}:${secs.toString().padStart(2,'0')}` : state.timeLeft;
+
+      if (state.phase === 'prep') {
+        stationsEl.textContent = `Station 1 of ${state.total}`;
+      } else if (state.phase === 'done') {
+        stationsEl.textContent = 'Great workout!';
+      } else {
+        stationsEl.textContent = `Station ${state.station} of ${state.total}`;
+      }
+
+      let totalForPhase = state.phase === 'prep' ? 10 : (state.phase === 'work' ? state.work : state.rest);
+      let progress = totalForPhase > 0 ? ((totalForPhase - state.timeLeft) / totalForPhase) * 100 : 0;
+      bar.style.width = progress + '%';
+      if (state.phase === 'work') bar.style.background = '#2ecc71';
+      else if (state.phase === 'rest') bar.style.background = '#3498db';
+      else bar.style.background = '#f39c12';
+    }
+
+    function startCountdown() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (state.timeLeft > 0) {
+          state.timeLeft--;
+          updateDisplay();
+          if (state.timeLeft === 0) {
+            onPhaseEnd();
+          }
+        }
+      }, 1000);
+    }
+
+    function onPhaseEnd() {
+      if (state.phase === 'prep') {
+        playThreeBeeps();
+        state.phase = 'work';
+        state.station = 1;
+        state.timeLeft = state.work;
+      } else if (state.phase === 'work') {
+        playThreeBeeps();
+        if (state.station < state.total && state.rest > 0) {
+          state.phase = 'rest';
+          state.timeLeft = state.rest;
+        } else if (state.station < state.total) {
+          state.station++;
+          state.phase = 'work';
+          state.timeLeft = state.work;
+        } else {
+          state.phase = 'done';
+          state.timeLeft = 0;
+          clearInterval(timerInterval);
+          setTimeout(() => playBeep(660, 0.5), 400);
+          updateDisplay();
+          return;
+        }
+      } else if (state.phase === 'rest') {
+        playThreeBeeps();
+        state.station++;
+        state.phase = 'work';
+        state.timeLeft = state.work;
+      }
+      updateDisplay();
+    }
+
+    function stopTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = null;
+      document.getElementById('timer').classList.remove('active');
+      state.phase = 'idle';
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+
+    renderSessions();
+  </script>
+</body>
+</html>
